@@ -1910,7 +1910,8 @@ menu:
 
 With a single substream, the menu button toggles between the two streams. This
 example instead shows both streams in a list, each with its own title and icon,
-with the current stream selected.
+with the current stream selected. The menu button shows the icon of the current
+stream.
 
 ```yaml
 type: custom:advanced-camera-card

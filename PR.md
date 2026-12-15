@@ -13,6 +13,10 @@ This adds `menu.buttons.substreams.type`:
 - `toggle` (default): no change from today.
 - `list`: use the same submenu for two streams.
 
+With `list`, the menu button also shows the `icon` of the current stream instead
+of changing color. If that camera has no `icon`, or the button has its own, the
+button looks as it does today.
+
 ```yaml
 menu:
   buttons:
@@ -20,7 +24,8 @@ menu:
       type: list
 ```
 
-Cameras with more than one substream always use the submenu, as before.
+Cameras with more than one substream always use the submenu, as before. Setting
+`list` gives their button the icon of the current stream too.
 
 Also documents the `substreams` button, which was missing from the list of
 available menu buttons.

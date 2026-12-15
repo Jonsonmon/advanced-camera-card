@@ -123,9 +123,9 @@ menu:
       # [...]
 ```
 
-| Option | Default  | Description                                                                                                                                                                                                                                                                                           |
-| ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type` | `toggle` | How to choose between two streams (the camera and a single substream). When `toggle` pressing the button switches to the other stream, when `list` pressing the button opens a submenu of both streams with the current stream selected. A camera with more than one substream always uses a submenu. |
+| Option | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type` | `toggle` | How to choose between two streams (the camera and a single substream). When `toggle` pressing the button switches to the other stream, when `list` pressing the button opens a submenu of both streams with the current stream selected. With `list` the button also shows the `icon` of the current stream, if that [camera](cameras/README.md) has one and the button has no `icon` of its own. A camera with more than one substream always uses a submenu. |
 
 ## `style`
 
