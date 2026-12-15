@@ -392,13 +392,24 @@ export class MenuButtonController {
           };
         });
 
+        // A list button shows the icon of the current stream, unless the user
+        // configured an icon for the button itself.
+        const streamIcon =
+          config.menu.buttons.substreams.type === 'list' &&
+          !config.menu.buttons.substreams.icon &&
+          substreamAwareCameraID
+            ? cameraManager.getCameraMetadata(substreamAwareCameraID)?.icon.icon
+            : null;
+
         return {
           icon: MENU_BUTTON_DETAILS.substreams.icon,
           title: localize(MENU_BUTTON_DETAILS.substreams.localizationKey),
           ...config.menu.buttons.substreams,
+          ...(streamIcon && { icon: streamIcon }),
           style: this._getStyle(
             config.menu.buttons.substreams,
-            substreamAwareCameraID !== view.camera
+            // The icon of the stream already tells the streams apart.
+            !streamIcon && substreamAwareCameraID !== view.camera
               ? this._getEmphasizedStyle()
               : undefined,
           ),

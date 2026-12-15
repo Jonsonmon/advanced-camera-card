@@ -1,0 +1,420 @@
+diff --git a/docs/configuration/menu.md b/docs/configuration/menu.md
+index 1a7528c..06ee888 100644
+--- a/docs/configuration/menu.md
++++ b/docs/configuration/menu.md
+@@ -55,6 +55,7 @@ menu:
+ | `screenshot`   | The `screenshot` menu button: take a screenshot of the loaded media (e.g. a still from a video).                                                                                                                                                                                                                                                                                                                                                                                                      |
+ | `set_review`   | The `set_review` button: toggle the review status of the media being displayed (e.g. mark it as reviewed or unreviewed).                                                                                                                                                                                                                                                                                                                                                                              |
+ | `snapshots`    | The `snapshots` view menu button: brings the user to the `snapshots` view on tap and the most-recent `snapshot` view on hold.                                                                                                                                                                                                                                                                                                                                                                         |
++| `substreams`   | The `substreams` menu button: changes between the live view of the camera and its [substreams](cameras/README.md?id=dependencies). Will only appear in the `live` view, for a camera that has substreams. See [additional options](#additional-options-substreams).                                                                                                                                                                                                                                   |
+ | `timeline`     | The `timeline` menu button: show the event timeline.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+ 
+ ### Options for each button
+@@ -113,6 +114,19 @@ menu:
+ | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+ | `type` | `momentary` | When `momentary` the button must be continually held down to talk, when `toggle` pressing the button will enable the microphone and it must be pressed again to disable it. |
+ 
++### Additional options: `substreams`
++
++```yaml
++menu:
++  buttons:
++    substreams:
++      # [...]
++```
++
++| Option | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
++| ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `type` | `toggle` | How to choose between two streams (the camera and a single substream). When `toggle` pressing the button switches to the other stream, when `list` pressing the button opens a submenu of both streams with the current stream selected. With `list` the button also shows the `icon` of the current stream, if that [camera](cameras/README.md) has one and the button has no `icon` of its own. A camera with more than one substream always uses a submenu. |
++
+ ## `style`
+ 
+ This card supports several menu styles.
+@@ -327,6 +341,7 @@ menu:
+       unavailable: hidden
+       alignment: matching
+       icon: mdi:video-input-component
++      type: toggle
+     timeline:
+       priority: 50
+       enabled: true
+diff --git a/docs/examples.md b/docs/examples.md
+index 9515c80..8c2f91e 100644
+--- a/docs/examples.md
++++ b/docs/examples.md
+@@ -1906,6 +1906,35 @@ menu:
+       icon: mdi:high-definition
+ ```
+ 
++### Choosing a substream from a list
++
++With a single substream, the menu button toggles between the two streams. This
++example instead shows both streams in a list, each with its own title and icon,
++with the current stream selected. The menu button shows the icon of the current
++stream.
++
++```yaml
++type: custom:advanced-camera-card
++cameras:
++  - camera_entity: camera.office_sd
++    title: Standard quality
++    icon: mdi:standard-definition
++    dependencies:
++      cameras:
++        - office_hd
++  - camera_entity: camera.office_hd
++    title: High quality
++    icon: mdi:high-definition
++    id: office_hd
++    capabilities:
++      disable_except:
++        - substream
++menu:
++  buttons:
++    substreams:
++      type: list
++```
++
+ ## Templates in actions
+ 
+ ### Accessing Home Assistant state
+diff --git a/src/components-lib/editor/schema/menu.ts b/src/components-lib/editor/schema/menu.ts
+index 7e33655..27e6e93 100644
+--- a/src/components-lib/editor/schema/menu.ts
++++ b/src/components-lib/editor/schema/menu.ts
+@@ -78,7 +78,6 @@ export const getMenuPositionOptions = (): HASelectSelectorOption[] => [
+   { value: 'bottom', label: localize('config.menu.positions.bottom') },
+ ];
+ 
+-// The microphone button alone carries a `type` (momentary vs toggle).
+ const getMicrophoneTypeSchema = (): HAFormSchema => ({
+   name: 'type',
+   label: localize('config.menu.buttons.type'),
+@@ -88,6 +87,27 @@ const getMicrophoneTypeSchema = (): HAFormSchema => ({
+   ]),
+ });
+ 
++const getSubstreamsTypeSchema = (): HAFormSchema => ({
++  name: 'type',
++  label: localize('config.menu.buttons.type'),
++  selector: createSelectSelector([
++    { value: 'list', label: localize('config.menu.buttons.types.list') },
++    { value: 'toggle', label: localize('config.menu.buttons.types.toggle') },
++  ]),
++});
++
++// The settings that only particular buttons have.
++const getMenuButtonExtraSchema = (button: string): HAFormSchema[] => {
++  switch (button) {
++    case 'microphone':
++      return [getMicrophoneTypeSchema()];
++    case 'substreams':
++      return [getSubstreamsTypeSchema()];
++    default:
++      return [];
++  }
++};
++
+ const getMenuButtonUnavailableSchema = (): HAFormSchema => ({
+   name: 'unavailable',
+   label: localize('config.menu.buttons.unavailable'),
+@@ -97,10 +117,7 @@ const getMenuButtonUnavailableSchema = (): HAFormSchema => ({
+   ]),
+ });
+ 
+-const getMenuButtonSchema = (
+-  button: string,
+-  extraSchema: HAFormSchema[] = [],
+-): HAFormExpandableSchema => ({
++const getMenuButtonSchema = (button: string): HAFormExpandableSchema => ({
+   name: button,
+   type: 'expandable',
+   title: localize(`config.menu.buttons.${button}`),
+@@ -170,7 +187,7 @@ const getMenuButtonSchema = (
+         },
+       ],
+     },
+-    ...extraSchema,
++    ...getMenuButtonExtraSchema(button),
+   ],
+ });
+ 
+@@ -225,10 +242,6 @@ export const getMenuSectionForms = (): EditorForm[] => [
+   },
+   {
+     basePath: ['menu', 'buttons'],
+-    schema: MENU_BUTTONS.map((button) =>
+-      button === 'microphone'
+-        ? getMenuButtonSchema(button, [getMicrophoneTypeSchema()])
+-        : getMenuButtonSchema(button),
+-    ),
++    schema: MENU_BUTTONS.map(getMenuButtonSchema),
+   },
+ ];
+diff --git a/src/components-lib/menu-button-controller.ts b/src/components-lib/menu-button-controller.ts
+index 1a5d38a..b167351 100644
+--- a/src/components-lib/menu-button-controller.ts
++++ b/src/components-lib/menu-button-controller.ts
+@@ -360,9 +360,9 @@ export class MenuButtonController {
+       const streams = [view.camera, ...substreams];
+       const substreamAwareCameraID = getStreamCameraID(view);
+ 
+-      if (streams.length === 2) {
+-        // If there are only two dependencies (the main camera, and 1 other)
+-        // then use a button not a menu to toggle.
++      if (streams.length === 2 && config.menu.buttons.substreams.type === 'toggle') {
++        // With only two streams (the main camera, and 1 other) a button can
++        // toggle between them, so a menu is only used when asked for.
+         return {
+           icon: MENU_BUTTON_DETAILS.substreams.icon,
+           title: localize(MENU_BUTTON_DETAILS.substreams.localizationKey),
+@@ -378,7 +378,7 @@ export class MenuButtonController {
+             ? createSubstreamOffAction()
+             : createSubstreamOnAction(),
+         };
+-      } else if (streams.length > 2) {
++      } else if (streams.length > 1) {
+         const menuItems = Array.from(streams, (streamID) => {
+           const metadata = cameraManager.getCameraMetadata(streamID) ?? undefined;
+           return {
+@@ -392,13 +392,24 @@ export class MenuButtonController {
+           };
+         });
+ 
++        // A list button shows the icon of the current stream, unless the user
++        // configured an icon for the button itself.
++        const streamIcon =
++          config.menu.buttons.substreams.type === 'list' &&
++          !config.menu.buttons.substreams.icon &&
++          substreamAwareCameraID
++            ? cameraManager.getCameraMetadata(substreamAwareCameraID)?.icon.icon
++            : null;
++
+         return {
+           icon: MENU_BUTTON_DETAILS.substreams.icon,
+           title: localize(MENU_BUTTON_DETAILS.substreams.localizationKey),
+           ...config.menu.buttons.substreams,
++          ...(streamIcon && { icon: streamIcon }),
+           style: this._getStyle(
+             config.menu.buttons.substreams,
+-            substreamAwareCameraID !== view.camera
++            // The icon of the stream already tells the streams apart.
++            !streamIcon && substreamAwareCameraID !== view.camera
+               ? this._getEmphasizedStyle()
+               : undefined,
+           ),
+diff --git a/src/config/schema/menu.ts b/src/config/schema/menu.ts
+index cd125ba..8275d08 100644
+--- a/src/config/schema/menu.ts
++++ b/src/config/schema/menu.ts
+@@ -69,7 +69,10 @@ export const menuConfigDefault = {
+     set_review: { ...visibleButtonDefault },
+     screenshot: { ...hiddenButtonDefault },
+     snapshots: { ...hiddenButtonDefault },
+-    substreams: { ...visibleButtonDefault },
++    substreams: {
++      ...visibleButtonDefault,
++      type: 'toggle' as const,
++    },
+     timeline: { ...visibleButtonDefault },
+   },
+   position: 'top' as const,
+@@ -132,7 +135,13 @@ export const menuConfigSchema = z
+         set_review: visibleButtonSchema.default(menuConfigDefault.buttons.set_review),
+         screenshot: hiddenButtonSchema.default(menuConfigDefault.buttons.screenshot),
+         snapshots: hiddenButtonSchema.default(menuConfigDefault.buttons.snapshots),
+-        substreams: visibleButtonSchema.default(menuConfigDefault.buttons.substreams),
++        substreams: visibleButtonSchema
++          .extend({
++            type: z
++              .enum(['list', 'toggle'])
++              .default(menuConfigDefault.buttons.substreams.type),
++          })
++          .default(menuConfigDefault.buttons.substreams),
+         timeline: visibleButtonSchema.default(menuConfigDefault.buttons.timeline),
+       })
+       .default(menuConfigDefault.buttons),
+diff --git a/src/localize/languages/en.json b/src/localize/languages/en.json
+index 4ced51d..b3e3f14 100644
+--- a/src/localize/languages/en.json
++++ b/src/localize/languages/en.json
+@@ -604,6 +604,7 @@
+         "timeline": "Timeline",
+         "type": "Button type",
+         "types": {
++          "list": "List",
+           "momentary": "Momentary",
+           "toggle": "Toggle"
+         },
+diff --git a/tests/components-lib/menu-button-controller.test.ts b/tests/components-lib/menu-button-controller.test.ts
+index 94986e4..f878126 100644
+--- a/tests/components-lib/menu-button-controller.test.ts
++++ b/tests/components-lib/menu-button-controller.test.ts
+@@ -333,6 +333,155 @@ describe('MenuButtonController', () => {
+       });
+     });
+ 
++    describe('should list streams when configured', () => {
++      const ACTIVE_STYLE = {
++        color: 'var(--advanced-camera-card-menu-button-active-color)',
++      };
++
++      const getListButton = (options?: {
++        stream?: string;
++        icons?: Record<string, string>;
++        button?: { icon?: string; type?: 'list' | 'toggle' };
++        substreams?: string[];
++      }): MenuItem | undefined => {
++        const substreams = options?.substreams ?? ['camera-2'];
++        const cameraManager = createCameraManager();
++        vi.mocked(cameraManager.getStore).mockReturnValue(
++          createStore([
++            {
++              // The camera need not be usable as a substream itself.
++              cameraID: 'camera-1',
++              capabilities: createCapabilities({ live: true, menu: true }),
++              config: createCameraConfig({ dependencies: { cameras: substreams } }),
++            },
++            ...substreams.map((cameraID) => ({
++              cameraID,
++              capabilities: createCapabilities({ substream: true }),
++            })),
++          ]),
++        );
++        mock<CameraManager>(cameraManager).getCameraMetadata.mockImplementation(
++          (cameraID: string): CameraManagerCameraMetadata => ({
++            title: `title-${cameraID}`,
++            icon: {
++              icon: options?.icons?.[cameraID],
++              entity: `entity-${cameraID}`,
++              fallback: 'mdi:video',
++            },
++          }),
++        );
++
++        return calculateButtons(controller, {
++          cameraManager,
++          config: createConfig({
++            menu: { buttons: { substreams: { type: 'list', ...options?.button } } },
++          }),
++          view: createView({
++            camera: 'camera-1',
++            ...(options?.stream && {
++              context: {
++                live: { overrides: new Map([['camera-1', options.stream]]) },
++              },
++            }),
++          }),
++        }).find((button) => button.title === 'Substream(s)');
++      };
++
++      const icons = { 'camera-1': 'mdi:one', 'camera-2': 'mdi:two' };
++
++      it.each([
++        { name: 'the camera itself', stream: undefined, selected: 'camera-1' },
++        { name: 'the substream', stream: 'camera-2', selected: 'camera-2' },
++      ])('with $name selected', ({ stream, selected }) => {
++        expect(getListButton({ stream, icons })).toEqual({
++          alignment: 'matching',
++          state_color: true,
++          permanent: false,
++          icon: selected === 'camera-1' ? 'mdi:one' : 'mdi:two',
++          title: 'Substream(s)',
++          style: {},
++          enabled: true,
++          priority: 50,
++          type: 'custom:advanced-camera-card-menu-submenu',
++          items: [
++            { cameraID: 'camera-1', icon: 'mdi:one' },
++            { cameraID: 'camera-2', icon: 'mdi:two' },
++          ].map(({ cameraID, icon }) => ({
++            enabled: true,
++            icon,
++            entity: `entity-${cameraID}`,
++            state_color: true,
++            title: `title-${cameraID}`,
++            selected: cameraID === selected,
++            tap_action: {
++              action: 'fire-dom-event',
++              advanced_camera_card_action: 'substream_on',
++              stream: cameraID,
++            },
++          })),
++        });
++      });
++
++      it('with the default icon when the current stream has none', () => {
++        expect(getListButton()).toMatchObject({
++          icon: 'mdi:video-input-component',
++          style: {},
++        });
++        expect(getListButton({ stream: 'camera-2' })).toMatchObject({
++          icon: 'mdi:video-input-component',
++          style: ACTIVE_STYLE,
++        });
++      });
++
++      it('with the icon configured for the button over that of the stream', () => {
++        expect(
++          getListButton({ stream: 'camera-2', icons, button: { icon: 'mdi:cow' } }),
++        ).toMatchObject({ icon: 'mdi:cow', style: ACTIVE_STYLE });
++      });
++
++      it('with the icon of the current stream for multiple dependencies', () => {
++        expect(
++          getListButton({
++            stream: 'camera-2',
++            icons,
++            substreams: ['camera-2', 'camera-3'],
++          }),
++        ).toMatchObject({ icon: 'mdi:two', style: {} });
++      });
++
++      it('with an unchanged icon for multiple dependencies when not configured', () => {
++        expect(
++          getListButton({
++            stream: 'camera-2',
++            icons,
++            button: { type: 'toggle' },
++            substreams: ['camera-2', 'camera-3'],
++          }),
++        ).toMatchObject({ icon: 'mdi:video-input-component', style: ACTIVE_STYLE });
++      });
++    });
++
++    it('should not list streams without a dependency', () => {
++      const cameraManager = createCameraManager();
++      vi.mocked(cameraManager.getStore).mockReturnValue(
++        createStore([
++          {
++            cameraID: 'camera-1',
++            capabilities: createCapabilities({ substream: true }),
++          },
++        ]),
++      );
++
++      const buttons = calculateButtons(controller, {
++        cameraManager,
++        config: createConfig({ menu: { buttons: { substreams: { type: 'list' } } } }),
++      });
++
++      expect(buttons).not.toContainEqual(
++        expect.objectContaining({ title: 'Substream(s)' }),
++      );
++    });
++
+     it('should have a substream button with a substream unselected and multiple dependencies', () => {
+       const cameraManager = createCameraManager();
+       vi.mocked(cameraManager.getStore).mockReturnValue(
+diff --git a/tests/config/types.test.ts b/tests/config/types.test.ts
+index ef87a29..a01b463 100644
+--- a/tests/config/types.test.ts
++++ b/tests/config/types.test.ts
+@@ -421,6 +421,7 @@ describe('config defaults', () => {
+             permanent: false,
+             priority: 50,
+             state_color: true,
++            type: 'toggle',
+           },
+           timeline: {
+             alignment: 'matching',
